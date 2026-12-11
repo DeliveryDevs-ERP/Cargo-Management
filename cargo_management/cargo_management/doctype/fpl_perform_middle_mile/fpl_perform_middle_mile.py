@@ -525,22 +525,27 @@ class FPLPerformMiddleMile(Document):
             Fixed_exp = frappe.get_all('FPL Cost Type', 
                                     filters={'job_mode': 'Train Job', 'fixed_': 1, 'cost': ['>', 0], 'movement_type': self.movement_type, 'location': self.departure_location},
                                     fields=['name', 'cost'])
-            Fixed_exp2 = frappe.get_all('FPL Cost Type', 
+            Fixed_exp2 = frappe.get_all('FPL Cost Type',
                                     filters={'job_mode': 'Train Job', 'fixed_': 1, 'cost': ['>', 0], 'movement_type': self.movement_type, 'location': self.arrival_location},
                                     fields=['name', 'cost'])
+            # All "TRAIN FREIGHT" cost types for this movement (e.g. "TRAIN FREIGHT",
+            # "TRAIN FREIGHT (WZM)", ...) instead of a single hardcoded one.
+            train_freight_types = frappe.get_all('FPL Cost Type',
+                                    filters={'name': ['like', 'TRAIN FREIGHT%'], 'movement_type': self.movement_type},
+                                    fields=['name', 'location'])
             for cost in rail_freight_costs:
                 for container in containers:
                     # Determine the size and apply the correct rate
                     fo_doc = frappe.get_doc('FPL Freight Orders', container.fo)
                     size = fo_doc.size
-                    traindoc = frappe.get_doc("FPL Cost Type", "TRAIN FREIGHT")
-                    if traindoc.movement_type == self.movement_type and (traindoc.location == self.arrival_location or traindoc.location == self.departure_location):
-                        self.append('expenses', {
-                            'expense_type': 'TRAIN FREIGHT',
-                            'client': get_supplier('TRAIN FREIGHT'),
-                            'container_number': container.container,
-                            'amount': cost['rate_20'] if size == 20 else cost['rate_40']
-                        })
+                    for train_freight in train_freight_types:
+                        if train_freight['location'] == self.arrival_location or train_freight['location'] == self.departure_location:
+                            self.append('expenses', {
+                                'expense_type': train_freight['name'],
+                                'client': get_supplier(train_freight['name']),
+                                'container_number': container.container,
+                                'amount': cost['rate_20'] if size == 20 else cost['rate_40']
+                            })
                     for expense in Fixed_exp:
                         self.append('expenses', {
                             'expense_type': expense['name'],
